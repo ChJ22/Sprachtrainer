@@ -3,12 +3,70 @@
  const $ = id => document.getElementById(id);
  const cfg = window.TRAINER_CONFIG || {};
  let client = null, user = null, revision = 0, remote = new Map(), pending = [], storageOK = true;
- let pipeline = Promise.resolve(), busy = false;
+ let pipeline = Promise.resolve(), busy = false, ready = false;
+ let recovery = null, initializing = true, authEventVersion = 0;
+ const initialHash = new URLSearchParams(location.hash.slice(1));
+ const initialSearch = new URLSearchParams(location.search);
+ const incomingRecovery = initialHash.get('type') === 'recovery';
+ let incomingToken = incomingRecovery ? initialHash.get('access_token') : null;
+ initialHash.delete('access_token');initialHash.delete('refresh_token');
+ const incomingLinkError = initialHash.has('error') || initialHash.has('error_code') || initialSearch.has('error') || initialSearch.has('error_code');
  const table = 'trainer_attempts_test', dialogueTable='trainer_dialog_attempts_test';
  const project = String(cfg.supabaseUrl || '').replace(/\/$/, '');
  const redirect = location.origin + location.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/');
  const storagePrefix = 'trainer-test-v1:' + project + ':';
  const keyFor = uid => storagePrefix + uid;
+ const recoveryKey = storagePrefix + 'recovery:' + location.pathname.replace(/index\.html$/, '');
+ function rememberRecovery(uid) {
+  try {
+   if(uid) sessionStorage.setItem(recoveryKey, JSON.stringify({uid, until:Date.now()+3600000}));
+   else sessionStorage.removeItem(recoveryKey);
+  } catch {}
+ }
+ function rememberedRecovery() {
+  try {const value=JSON.parse(sessionStorage.getItem(recoveryKey)||'null');return value?.until>Date.now()?value.uid:null;}catch{return null;}
+ }
+ const savedRecovery=rememberedRecovery();
+ const passwordFields=['account-password','account-new-password','account-confirm-password'];
+ let resetStatusKey='', noticeKey='';
+ function notice(key){noticeKey=key;$('account-auth-notice').textContent=key?t(key):'';}
+ function resetStatus(key){resetStatusKey=key;$('account-reset-status').textContent=key?t(key):'';}
+ function displayPassword(id, visible) {
+  const input=$(id), button=$(id+'-toggle');
+  input.type=visible?'text':'password';
+  button.dataset.i18n=visible?'passwordHide':'passwordShow';
+  button.textContent=t(button.dataset.i18n);
+ }
+ for(const id of passwordFields) $(id+'-toggle').onclick=()=>displayPassword(id,$(id).type==='password');
+ function clearPasswords(ids=passwordFields) {
+  for(const id of ids){$(id).value='';displayPassword(id,false);}
+ }
+ function renderAuthControls() {
+  for(const id of ['account-login','account-signup','account-forgot','account-logout','account-reset-submit','account-reset-cancel']) $(id).disabled=!ready||busy;
+ }
+ function setBusy(value){busy=value;renderAuthControls();}
+ function beginRecovery(session) {
+  if(!session?.user?.id) return;
+  if(recovery?.id!==session.user.id) {
+   clearPasswords();
+   resetStatus('');notice('');
+  }
+  recovery=session.user;
+  rememberRecovery(recovery.id);
+  $('account-box').open=true;
+  setUser(null);
+ }
+ function leaveRecovery(next, key) {
+  recovery=null;rememberRecovery(null);clearPasswords();resetStatus('');
+  setUser(next||null);if(!next)status('guestStatus');notice(key);
+ }
+ function cleanAuthErrorUrl(){
+  if(!incomingLinkError)return;
+  const url=new URL(location.href);
+  for(const key of ['error','error_code','error_description']) url.searchParams.delete(key);
+  if(initialHash.has('error')||initialHash.has('error_code')) url.hash='';
+  try{history.replaceState(history.state,'',url.href);}catch{}
+ }
  let statusKey='', statusParams={};
  const status = (key,params={}) => { statusKey=key;statusParams=params;$('account-status').textContent=t(key,params); };
  const itemKey = (base, lang, mode, entry) => JSON.stringify([base, lang, mode, entry.category, entry.de, entry.target, entry.prompt || '']);
@@ -40,8 +98,14 @@
  }
  function render() {
   if(statusKey)$('account-status').textContent=t(statusKey,statusParams);
-  $('account-label').textContent = user ? t('signedIn',{name:user.user_metadata?.display_name || user.email || t('learner')}) : t('guestLabel');
-  $('account-form').hidden = !!user;
+  if(noticeKey)notice(noticeKey);
+  for(const id of passwordFields) displayPassword(id,$(id).type==='text');
+  if(resetStatusKey) resetStatus(resetStatusKey);
+  $('account-label').textContent = recovery ? t('passwordResetTitle') : user ? t('signedIn',{name:user.user_metadata?.display_name || user.email || t('learner')}) : t('guestLabel');
+  $('account-reset-form').hidden = !recovery;
+  $('account-reset-identity').textContent = recovery?.email ? t('passwordAccount',{email:recovery.email}) : '';
+  $('account-form').hidden = !!user || !!recovery;
+  renderAuthControls();
   $('account-logout').hidden = !user;
   $('account-sync').hidden = !user;
   $('progress-open').disabled = !user;
@@ -116,6 +180,7 @@
  }
  function setUser(next) {
   if((user?.id || null)===(next?.id || null)) {user=next;render();return;}
+  clearPasswords(['account-password']);notice('');
   revision++;user=next;remote=new Map();pending=user ? readQueue(user.id) : [];render();
   window.dispatchEvent(new Event('trainer-userchange'));
   if(user) {status('progressLoading');scheduleSync(true);} else status('guestStatus');
@@ -135,45 +200,122 @@
   return 'accountError';
  }
  async function accountAction(kind) {
-  if(!client || busy) return;
+  if(!client || !ready || busy || recovery || user) return;
   const form=$('account-form');if(!form.reportValidity()) return;
-  busy=true;for(const id of ['account-login','account-signup'])$(id).disabled=true;
+  notice('');setBusy(true);
   try {
    const email=$('account-email').value.trim(),password=$('account-password').value;
    if(kind==='signup') {
     const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:redirect,data:{display_name:$('account-name').value.trim() || t('learner')}}});
     if(error)throw error;
-    $('account-password').value='';
+    clearPasswords(['account-password']);
     if(data.session){setUser(data.session.user);}else status('confirmSignup');
    }else{
     const {data,error}=await client.auth.signInWithPassword({email,password});if(error)throw error;
-    $('account-password').value='';setUser(data.user);
+    clearPasswords(['account-password']);setUser(data.user);
    }
   }catch(error){status(message(error));}
-  finally{busy=false;for(const id of ['account-login','account-signup'])$(id).disabled=false;}
+  finally{setBusy(false);}
  }
  $('account-form').onsubmit=event=>{event.preventDefault();accountAction('login');};
  $('account-signup').onclick=()=>accountAction('signup');
+ $('account-forgot').onclick=async()=>{
+  if(!client||!ready||busy||user||recovery)return;
+  const field=$('account-email');field.value=field.value.trim();
+  if(!field.reportValidity()){field.focus();return;}
+  clearPasswords(['account-password']);notice('');setBusy(true);status('passwordWait');
+  try{
+   const {error}=await client.auth.resetPasswordForEmail(field.value,{redirectTo:redirect});
+   if(error)throw error;
+   status('passwordSent');
+  }catch{status('passwordSendError');}
+  finally{setBusy(false);}
+ };
+ $('account-reset-form').onsubmit=async event=>{
+  event.preventDefault();
+  if(!client||!ready||busy||!recovery||!$('account-reset-form').reportValidity())return;
+  const password=$('account-new-password').value;
+  if(password!==$('account-confirm-password').value){resetStatus('passwordMismatch');return;}
+  const uid=recovery.id;setBusy(true);resetStatus('passwordWait');
+  try {
+   // Never update a different account if the shared browser session changed.
+   const {data:sessionData,error:sessionError}=await client.auth.getSession();
+   if(sessionError||sessionData.session?.user?.id!==uid||recovery?.id!==uid){
+    leaveRecovery(sessionData?.session?.user,'passwordLinkError');return;
+   }
+   const {data,error}=await client.auth.updateUser({password});
+   if(error)throw error;
+   clearPasswords();
+   // Require a fresh login with the new password on this device.
+   let signoutError;
+   try{({error:signoutError}=await client.auth.signOut({scope:'local'}));}catch(error){signoutError=error;}
+   if(signoutError)leaveRecovery(data.user,'passwordChangedSignedIn');
+   else leaveRecovery(null,'passwordChanged');
+  }catch{resetStatus('passwordSaveError');}
+  finally{setBusy(false);}
+ };
+ $('account-reset-cancel').onclick=async()=>{
+  if(!client||!ready||busy||!recovery)return;
+  setBusy(true);resetStatus('passwordWait');
+  try {
+   const {error}=await client.auth.signOut({scope:'local'});
+   if(error)throw error;
+   leaveRecovery(null,'passwordCancelled');
+  }catch{resetStatus('logoutError');}
+  finally{setBusy(false);}
+ };
  $('account-logout').onclick=async()=>{
-  if(!client || busy)return;
-  busy=true;$('account-logout').disabled=true;
+  if(!client || !ready || busy || recovery)return;
+  notice('');setBusy(true);
   try {await scheduleSync();const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;setUser(null);}catch{status('logoutError');}
-  finally{busy=false;$('account-logout').disabled=false;}
+  finally{setBusy(false);}
  };
  window.addEventListener('trainer-languagechange',render);
  window.addEventListener('online',()=>scheduleSync(true));
  async function init() {
   render();
+  if(incomingRecovery||incomingLinkError||savedRecovery)$('account-box').open=true;
   if(!project || !cfg.supabasePublishableKey) { status('accountsUnconfigured');return; }
   if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(project) || !/^sb_publishable_/.test(cfg.supabasePublishableKey)) {status('accountConfigError');return;}
   try {
    if(!window.supabase)await new Promise((resolve,reject)=>{const s=document.createElement('script');const timeout=setTimeout(()=>reject(new Error('SDK timeout')),10000);s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=()=>{clearTimeout(timeout);resolve();};s.onerror=()=>{clearTimeout(timeout);reject(new Error('SDK unavailable'));};document.head.append(s);});
-   client=window.supabase.createClient(project,cfg.supabasePublishableKey,{auth:{storageKey:storagePrefix+'auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-   client.auth.onAuthStateChange((event,session)=>{setTimeout(()=>setUser(session?.user || null),0);});
-   const {data,error}=await client.auth.getSession();if(error)throw error;setUser(data.session?.user || null);
-   $('account-login').disabled=false;$('account-signup').disabled=false;
-   if(!user)status('accountWelcome');
-  }catch{status('accountUnavailable');}
+   client=window.supabase.createClient(project,cfg.supabasePublishableKey,{auth:{storageKey:storagePrefix+'auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
+   client.auth.onAuthStateChange((event,session)=>{
+    const version=++authEventVersion;
+    if(event==='PASSWORD_RECOVERY'&&session?.user&&!incomingLinkError) {
+     // Capture immediately; do not call additional Supabase APIs inside its callback.
+     beginRecovery(session);return;
+    }
+    if(initializing)return;
+    setTimeout(()=>{
+     if(version!==authEventVersion)return;
+     if(recovery){
+      if(session?.user?.id===recovery.id)return;
+      if(busy)return;
+      leaveRecovery(session?.user,'passwordLinkError');return;
+     }
+     setUser(session?.user||null);
+    },0);
+   });
+   const {data,error}=await client.auth.getSession();
+   initializing=false;ready=true;
+   const session=data?.session;
+   if(incomingLinkError){
+    cleanAuthErrorUrl();leaveRecovery(session?.user,'passwordLinkError');
+   }else if(recovery&&session?.user?.id===recovery.id){
+    render();
+   }else if(!error&&session?.user&&((incomingRecovery&&incomingToken&&session.access_token===incomingToken)||(!incomingRecovery&&savedRecovery===session.user.id))){
+    // Fallback if the event arrived before listener registration, or this tab was refreshed.
+    beginRecovery(session);
+   }else if(incomingRecovery||savedRecovery){
+    leaveRecovery(session?.user,'passwordLinkError');
+   }else{
+    if(error)throw error;
+    setUser(session?.user||null);
+    if(!user)status('accountWelcome');
+   }
+   incomingToken=null;renderAuthControls();
+  }catch{initializing=false;ready=false;incomingToken=null;renderAuthControls();status('accountUnavailable');}
  }
  init();
 })();

@@ -63,8 +63,8 @@ button.primary { background: var(--accent); color: white; border-color: var(--ac
 #account-form .row { grid-column: 1 / -1; }
 #account-box > .row { padding: 0 0 12px; }
 #account-box button { font-size: .85rem; }
-#account-status { grid-column: 1 / -1; font-size: .78rem; margin: 0; overflow-wrap: anywhere; }
-#account-status:empty { display: none; }
+#account-status, #account-auth-notice { grid-column: 1 / -1; font-size: .78rem; margin: 0; overflow-wrap: anywhere; }
+#account-status:empty, #account-auth-notice:empty { display: none; }
 #progress-open { grid-column: 1 / -1; justify-self: start; background: transparent; border-color: transparent; padding: 5px 0; color: var(--accent); font-size: .82rem; text-align: left; min-height: 44px; }
 #progress-panel { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 16px; font-size: .85rem; }
 #progress-panel h2 { font-size: 1.15rem; margin: 0 0 12px; }
@@ -158,3 +158,14 @@ button.primary { background: var(--accent); color: white; border-color: var(--ac
  .progress-category-header { gap: 8px; flex-wrap: wrap; }
  .progress-error-badge { flex-shrink: 1; }
 }
+
+/* Account recovery and password visibility */
+.password-field { min-width: 0; }
+.password-row { display: flex; align-items: stretch; gap: 6px; margin-top: 6px; }
+.password-row input { flex: 1 1 0; width: auto; min-width: 0; margin: 0; }
+.password-row .password-toggle { flex: 0 0 auto; padding: 8px; max-width: 50%; overflow-wrap: anywhere; }
+#account-form .account-link { grid-column: 1 / -1; justify-self: start; color: var(--accent); background: transparent; border-color: transparent; text-decoration: underline; padding-left: 0; }
+#account-reset-form { margin: 16px 0; max-width: 480px; gap: 12px; }
+#account-reset-form h3, #account-reset-form p { margin: 0; overflow-wrap: anywhere; }
+#account-reset-status:empty, #account-reset-identity:empty { display: none; }
+@media (max-width: 760px) { #account-form .password-field { grid-column: 1 / -1; } }
