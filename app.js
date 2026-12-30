@@ -1,4 +1,4 @@
-let dialogueHistory=[],activeDialogue='';
+let dialogueHistory=[],activeDialogue='',pathRound=null;
 let navigationVersion=0;
 let feedbackError='',modeError='',lastCorrect=null,startError=false;
 const $=id=>document.getElementById(id), languages=[{id:'de',voice:'de-DE'},...window.LANGUAGES];
@@ -16,37 +16,37 @@ function voiceLocale(id){return languages.find(l=>l.id===id).voice}
 function populateLanguages(){const previous=$('language').value;$('language').replaceChildren();for(const l of languages.filter(l=>l.id!==uiLanguage)){const o=document.createElement('option');o.value=l.id;o.textContent=languageName(l.id);$('language').append(o)}if(previous!==uiLanguage&&languages.some(l=>l.id===previous))$('language').value=previous;lang=$('language').value;window.dispatchEvent(new Event('trainer-languagechange'))}
 populateLanguages();
 $('language').onchange=()=>{lang=$('language').value;window.dispatchEvent(new Event('trainer-languagechange'))};
-$('choose-language').onclick=()=>{startError=false;lang=$('language').value;window.dispatchEvent(new Event('trainer-languagechange'));$('language-screen').classList.add('hidden');$('menu').classList.remove('hidden');$('intro').textContent=t('menu',{de:languageName(uiLanguage),language:languageName(lang)})};
+$('choose-language').onclick=()=>{startError=false;lang=$('language').value;window.dispatchEvent(new Event('trainer-languagechange'));$('language-screen').classList.add('hidden');$('menu').classList.remove('hidden');$('intro').textContent=t('menu',{de:languageName(uiLanguage),language:languageName(lang)});window.TrainerPath?.show()};
 $('language-back').onclick=()=>{$('menu').classList.add('hidden');$('language-screen').classList.remove('hidden');$('intro').textContent=t('choose',{base:languageName(uiLanguage)});modeError='';$('mode-message').textContent=''};
-function openSetup(selectedMode){$('saved-errors-status').textContent='';startError=false;mode=selectedMode;$('category-filter-label').classList.toggle('hidden',mode==='words');$('direction-label').classList.remove('hidden');updateDirectionLabels();$('filter-title').textContent=t(mode==='grammar'?'topic':'situation');$('menu').classList.add('hidden');$('setup').classList.remove('hidden');$('intro').textContent=t(mode==='grammar'?'setupGrammar':mode==='sentences'?'setupSentences':mode==='dialogues'?'setupDialogues':'setupWords')}
+function openSetup(selectedMode){pathRound=null;$('path-round-label').hidden=true;$('path-round-result').hidden=true;$('saved-errors-status').textContent='';startError=false;mode=selectedMode;$('category-filter-label').classList.toggle('hidden',mode==='words');$('direction-label').classList.remove('hidden');updateDirectionLabels();$('filter-title').textContent=t(mode==='grammar'?'topic':'situation');$('menu').classList.add('hidden');$('setup').classList.remove('hidden');$('intro').textContent=t(mode==='grammar'?'setupGrammar':mode==='sentences'?'setupSentences':mode==='dialogues'?'setupDialogues':'setupWords')}
 function setCategories(items,allLabel){const categories=[...new Set(items.map(item=>item.category))];$('category-filter').replaceChildren();for(const [value,label] of [['all',allLabel],...categories.map(c=>[c,c])]){const o=document.createElement('option');o.value=value;o.textContent=value==='all'?label:categoryName(value);$('category-filter').append(o)}}
 $('mode-words').onclick=()=>openSetup('words');
 async function ensureData(id,kind){const actual=id==='de'?'pl':id;const collection=kind==='words'?'VOCAB':kind==='sentences'?'SENTENCES':'GRAMMAR';if(!window[collection]?.[actual]){const l=languages.find(l=>l.id===actual);await load({file:kind==='words'?l.file:kind==='sentences'?l.sentences:l.grammar})}return window[collection][actual]}
 function textInLanguage(entry,id){return id==='de'?entry.de:entry.target}
 async function pairData(kind){if(kind==='dialogues')return dialogueData();const [base,target]=await Promise.all([ensureData(uiLanguage,kind),ensureData(lang,kind)]);const lookup=new Map(base.map(entry=>[entry.de,entry]));return target.map(entry=>{const source=lookup.get(entry.de);if(!source)throw Error('Missing translation');return {de:textInLanguage(source,uiLanguage),target:textInLanguage(entry,lang),category:entry.category}})}
-function grammarData(){const destination=$('direction').value==='target'?uiLanguage:lang;return destination==='de'?window.GERMAN_GRAMMAR[uiLanguage==='de'?lang:uiLanguage]:window.GRAMMAR[destination]}
+function grammarData(dir=$('direction').value){const destination=dir==='target'?uiLanguage:lang;return destination==='de'?window.GERMAN_GRAMMAR[uiLanguage==='de'?lang:uiLanguage]:window.GRAMMAR[destination]}
 function translationFor(text,id){if(id==='de')return text;for(const key of ['SENTENCES','GRAMMAR','VOCAB']){const entry=window[key]?.[id]?.find(x=>x.de===text);if(entry)return entry.target}return ''}
-function grammarPairData(){const destination=$('direction').value==='target'?uiLanguage:lang;return grammarData().map(entry=>{const baseText=destination===uiLanguage?(destination==='de'?entry.de:entry.target):translationFor(entry.de,uiLanguage);const targetText=destination===lang?(destination==='de'?entry.de:entry.target):translationFor(entry.de,lang);return {...entry,de:baseText,target:targetText,grammarLanguage:destination}})}
+function grammarPairData(dir=$('direction').value){const destination=dir==='target'?uiLanguage:lang;return grammarData(dir).map(entry=>{const baseText=destination===uiLanguage?(destination==='de'?entry.de:entry.target):translationFor(entry.de,uiLanguage);const targetText=destination===lang?(destination==='de'?entry.de:entry.target):translationFor(entry.de,lang);return {...entry,de:baseText,target:targetText,grammarLanguage:destination}})}
 function updateDirectionLabels(){if(mode==='dialogues'){$('direction-title').textContent=t('replyLanguage');$('direction').children[0].textContent=languageName(lang);$('direction').children[1].textContent=languageName(uiLanguage);return}$('direction-title').textContent=t('direction');const name=languageName(lang),base=languageName(uiLanguage);$('direction').children[0].textContent=base+' → '+name;$('direction').children[1].textContent=name+' → '+base}
 $('direction').onchange=()=>{if(mode==='grammar')setCategories(grammarData(),t('allTopics'))};
 $('mode-sentences').onclick=async()=>{const version=navigationVersion;try{const data=await pairData('sentences');if(version!==navigationVersion)return;setCategories(data,t('allSituations'));openSetup('sentences')}catch(e){if(version!==navigationVersion)return;modeError='sentenceError';$('mode-message').textContent=t('sentenceError')}};
 $('mode-grammar').onclick=async()=>{const version=navigationVersion;try{await Promise.all([ensureData(uiLanguage,'grammar'),ensureData(lang,'grammar'),ensureData(uiLanguage,'sentences'),ensureData(lang,'sentences')]);if(!window.GERMAN_GRAMMAR)await load({file:'german-grammar.js?v=20261002-1'});if(version!==navigationVersion)return;setCategories(grammarData(),t('allTopics'));openSetup('grammar')}catch(e){if(version!==navigationVersion)return;modeError='grammarError';$('mode-message').textContent=t('grammarError')}};
 
-function goToMenu(){startError=false;if('speechSynthesis' in window)speechSynthesis.cancel();$('game').classList.add('hidden');$('review').classList.add('hidden');$('setup').classList.add('hidden');$('menu').classList.remove('hidden');reviewOnly=false;$('intro').textContent=t('menu',{de:languageName(uiLanguage),language:languageName(lang)});modeError='';$('mode-message').textContent=''}
+function goToMenu(){navigationVersion++;pathRound=null;$('path-round-label').hidden=true;$('path-round-result').hidden=true;startError=false;if('speechSynthesis' in window)speechSynthesis.cancel();$('game').classList.add('hidden');$('review').classList.add('hidden');$('setup').classList.add('hidden');$('menu').classList.remove('hidden');reviewOnly=false;$('intro').textContent=t('menu',{de:languageName(uiLanguage),language:languageName(lang)});modeError='';$('mode-message').textContent='';window.TrainerPath?.show()}
 $('setup-back').onclick=goToMenu;
 function shuffle(a){return [...a].sort(()=>Math.random()-.5)}
 function load(l){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=l.file;s.onload=resolve;s.onerror=reject;document.head.append(s)})}
 $('start').onclick=async()=>{startError=false;direction=$('direction').value;const version=navigationVersion;try{const data=mode==='grammar'?grammarPairData():await pairData(mode);if(version!==navigationVersion)return;const selected=$('category-filter').value;words=mode==='words'?data:data.filter(item=>selected==='all'||item.category===selected);if(words.length<4)throw Error('Insufficient exercise data');queue=exerciseQueue(words);score=answered=0;mistakes=new Map();reviewOnly=false;$('review').classList.add('hidden');$('setup').classList.add('hidden');$('game').classList.remove('hidden');show()}catch(e){if(version!==navigationVersion)return;startError=true;$('intro').textContent=t('startError')}};
 
 $('back').onclick=goToMenu;
-function show(){for(const id of ['dialogue-history','dialogue-step','dialogue-instruction'])$(id).hidden=mode!=='dialogues';if(mode==='dialogues'){showDialogue();return}if(mode==='grammar'){showGrammar();return}audioButtons.hidden=false;if('speechSynthesis' in window)speechSynthesis.cancel();if(!queue.length){if(reviewOnly){finishSession();return}queue=exerciseQueue(words)}current=queue.shift();locked=false;$('next').classList.add('hidden');feedbackError='';lastCorrect=null;$('feedback').textContent='';$('category').textContent=categoryName(current.category);$('question').textContent=direction==='de'?current.de:current.target;germanButton.hidden=direction!=='de';targetButton.hidden=direction==='de';targetButton.textContent=speechButtonLabel(lang);$('stats').textContent=t('stats',{score,answered});const key=direction==='de'?'target':'de';const distractors=shuffle([...new Map(words.filter(w=>w[key]!==current[key]).map(w=>[w[key],w])).values()]).slice(0,3);$('answers').replaceChildren();for(const w of shuffle([current,...distractors])){const b=document.createElement('button');b.textContent=w[key];b.onclick=()=>{if(locked)return;feedbackError='';locked=true;answered++;lastCorrect=w===current;window.TrainerStore?.record({base_language:uiLanguage,language:lang,mode,direction,entry:current,chosen:w[key],correct:w===current});if(w===current){score++;resolveMistake(current);b.classList.add('right');$('feedback').textContent=t('correct')}else{recordMistake(current,w[key]);b.classList.add('wrong');$('feedback').textContent=t('solution',{answer:current[key]});queue.splice(Math.min(3,queue.length),0,current);for(const x of $('answers').children)if(x.textContent===current[key])x.classList.add('right')}$('stats').textContent=t('stats',{score,answered});germanButton.hidden=false;targetButton.hidden=false;$('next').classList.remove('hidden')};$('answers').append(b)}}
+function show(){for(const id of ['dialogue-history','dialogue-step','dialogue-instruction'])$(id).hidden=mode!=='dialogues';if(mode==='dialogues'){showDialogue();return}if(mode==='grammar'){showGrammar();return}audioButtons.hidden=false;if('speechSynthesis' in window)speechSynthesis.cancel();if(!queue.length){if(reviewOnly||pathRound){finishSession();return}queue=exerciseQueue(words)}current=queue.shift();locked=false;$('next').classList.add('hidden');feedbackError='';lastCorrect=null;$('feedback').textContent='';$('category').textContent=categoryName(current.category);$('question').textContent=direction==='de'?current.de:current.target;germanButton.hidden=direction!=='de';targetButton.hidden=direction==='de';targetButton.textContent=speechButtonLabel(lang);$('stats').textContent=t('stats',{score,answered});const key=direction==='de'?'target':'de';const distractors=shuffle([...new Map(words.filter(w=>w[key]!==current[key]).map(w=>[w[key],w])).values()]).slice(0,3);$('answers').replaceChildren();for(const w of shuffle([current,...distractors])){const b=document.createElement('button');b.textContent=w[key];b.onclick=()=>{if(locked)return;feedbackError='';locked=true;answered++;lastCorrect=w===current;window.TrainerStore?.record({base_language:uiLanguage,language:lang,mode,direction,entry:current,chosen:w[key],correct:w===current});if(w===current){score++;resolveMistake(current);b.classList.add('right');$('feedback').textContent=t('correct')}else{recordMistake(current,w[key]);b.classList.add('wrong');$('feedback').textContent=t('solution',{answer:current[key]});if(!pathRound)queue.splice(Math.min(3,queue.length),0,current);for(const x of $('answers').children)if(x.textContent===current[key])x.classList.add('right')}$('stats').textContent=t('stats',{score,answered});germanButton.hidden=false;targetButton.hidden=false;$('next').classList.remove('hidden')};$('answers').append(b)}}
 $('next').onclick=show;
 
 function showGrammar(){
  targetButton.textContent=speechButtonLabel(lang);
  if('speechSynthesis' in window)speechSynthesis.cancel();
  audioButtons.hidden=true;
- if(!queue.length){if(reviewOnly){finishSession();return}queue=exerciseQueue(words)}
+ if(!queue.length){if(reviewOnly||pathRound){finishSession();return}queue=exerciseQueue(words)}
  current=queue.shift();locked=false;
  $('next').classList.add('hidden');feedbackError='';lastCorrect=null;$('feedback').textContent='';
  $('category').textContent=categoryName(current.category);
@@ -62,7 +62,7 @@ function showGrammar(){
    feedbackError='';locked=true;answered++;lastCorrect=option===current.answer;
    window.TrainerStore?.record({base_language:uiLanguage,language:lang,mode,direction,entry:current,chosen:option,correct:option===current.answer});
    if(option===current.answer){score++;resolveMistake(current);button.classList.add('right')}
-   else{recordMistake(current,option);button.classList.add('wrong');queue.splice(Math.min(3,queue.length),0,current)}
+   else{recordMistake(current,option);button.classList.add('wrong');if(!pathRound)queue.splice(Math.min(3,queue.length),0,current)}
    for(const answerButton of $('answers').children)if(answerButton.textContent===current.answer)answerButton.classList.add('right');
    $('feedback').textContent=(option===current.answer?t('correct'):t('solution',{answer:current.answer})+'.')+' '+current.explanation+' '+t('example')+' '+[current.de,current.target].filter(Boolean).join(' – ');
    $('stats').textContent=t('stats',{score,answered});
@@ -94,6 +94,8 @@ function finishSession(){
   li.append(document.createElement('br'),detail);$('review-list').append(li);
  }
  $('repeat-mistakes').disabled=mistakes.size===0;
+ $('path-round-result').hidden=!pathRound;
+ if(pathRound)$('path-round-result').textContent=t('pathRoundSummary',{correct:score,total:answered});
 }
 $('finish').onclick=finishSession;
 $('repeat-mistakes').onclick=()=>{
@@ -103,7 +105,7 @@ $('repeat-mistakes').onclick=()=>{
 };
 $('new-round').onclick=()=>{
  if('speechSynthesis' in window)speechSynthesis.cancel();
- mistakes=new Map();reviewOnly=false;queue=exerciseQueue(words);score=answered=0;
+ mistakes=new Map();reviewOnly=false;queue=exerciseQueue(pathRound?pathRound.items:words);score=answered=0;
  $('review').classList.add('hidden');$('game').classList.remove('hidden');show();
 };
 $('review-back').onclick=goToMenu;
@@ -129,7 +131,7 @@ function refreshInterface(){
  if(!$('review').classList.contains('hidden'))finishSession();
 }
 $('ui-language').value=uiLanguage;
-$('ui-language').onchange=()=>{const selected=$('ui-language').value;if(selected===uiLanguage)return;navigationVersion++;if('speechSynthesis' in window)speechSynthesis.cancel();uiLanguage=selected;try{localStorage.setItem('trainer-ui-language',uiLanguage)}catch(e){}words=[];queue=[];current=null;mistakes=new Map();score=answered=0;locked=false;reviewOnly=false;feedbackError='';modeError='';startError=false;lastCorrect=null;for(const id of ['menu','setup','game','review'])$(id).classList.add('hidden');$('language-screen').classList.remove('hidden');$('direction').value='de';populateLanguages();refreshInterface()};
+$('ui-language').onchange=()=>{const selected=$('ui-language').value;if(selected===uiLanguage)return;navigationVersion++;pathRound=null;$('path-round-label').hidden=true;$('path-round-result').hidden=true;if('speechSynthesis' in window)speechSynthesis.cancel();uiLanguage=selected;try{localStorage.setItem('trainer-ui-language',uiLanguage)}catch(e){}words=[];queue=[];current=null;mistakes=new Map();score=answered=0;locked=false;reviewOnly=false;feedbackError='';modeError='';startError=false;lastCorrect=null;for(const id of ['menu','setup','game','review'])$(id).classList.add('hidden');$('language-screen').classList.remove('hidden');$('direction').value='de';populateLanguages();refreshInterface()};
 refreshInterface();
 
 function updateSavedErrors(){
@@ -137,7 +139,7 @@ function updateSavedErrors(){
 }
 window.addEventListener('trainer-progresschange',updateSavedErrors);
 window.addEventListener('trainer-userchange',()=>{
- navigationVersion++;
+ navigationVersion++;pathRound=null;$('path-round-label').hidden=true;$('path-round-result').hidden=true;
  if('speechSynthesis' in window)speechSynthesis.cancel();
  for(const id of ['menu','setup','game','review'])$(id).classList.add('hidden');
  $('language-screen').classList.remove('hidden');
@@ -161,8 +163,8 @@ $('saved-errors').onclick=async()=>{
 };
 
 
-function dialogueData(){
- const spoken=$('direction').value==='target'?uiLanguage:lang;
+function dialogueData(dir=$('direction').value){
+ const spoken=dir==='target'?uiLanguage:lang;
  return window.DIALOGUES.flatMap(dialogue=>dialogue.turns.map((turn,i)=>({
   de:turn.partner[uiLanguage],target:turn.partner[lang],category:dialogue.category,
   prompt:turn.partner[spoken],answer:turn.reply[spoken],dialogueId:dialogue.id,step:i+1,
@@ -207,4 +209,16 @@ function showDialogue(){
    $('stats').textContent=t('stats',{score,answered});$('next').classList.remove('hidden');
   };$('answers').append(button);
  }
+}
+
+function startPathActivity(activity, title){
+ if(!activity?.items?.length||!activity.bank?.length)return;
+ navigationVersion++;
+ mode=activity.mode;direction='de';$('direction').value='de';
+ words=activity.bank;pathRound={items:activity.items.slice(),title};
+ queue=exerciseQueue(pathRound.items);score=answered=0;mistakes=new Map();
+ reviewOnly=false;startError=false;current=null;locked=false;dialogueHistory=[];activeDialogue='';
+ $('menu').classList.add('hidden');$('setup').classList.add('hidden');$('review').classList.add('hidden');$('game').classList.remove('hidden');
+ $('path-round-label').textContent=title;$('path-round-label').hidden=false;$('path-round-result').hidden=true;
+ show();
 }

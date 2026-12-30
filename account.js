@@ -3,6 +3,7 @@
  const $ = id => document.getElementById(id);
  const cfg = window.TRAINER_CONFIG || {};
  let client = null, user = null, revision = 0, remote = new Map(), pending = [], storageOK = true;
+ const guestAttempts=new Map(), masteryCache=new Map();
  let pipeline = Promise.resolve(), busy = false, ready = false;
  let recovery = null, initializing = true, authEventVersion = 0;
  const initialHash = new URLSearchParams(location.hash.slice(1));
@@ -84,9 +85,9 @@
   try { const value = JSON.parse(localStorage.getItem(keyFor(uid)) || '[]'); return Array.isArray(value) ? value.filter(x => x.user_id === uid && x.id && x.item_key && x.answered_at) : []; }
   catch { return []; }
  }
- function latest(scope) {
+ function latest(scope,includeGuest=false) {
   const map = new Map();
-  for (const row of merged()) {
+  for (const row of (!user&&includeGuest?[...guestAttempts.values()]:merged())) {
    if (row.base_language !== scope.base_language || row.language !== scope.language || row.mode !== scope.mode || row.direction !== scope.direction) continue;
    map.set(row.item_key, row);
   }
@@ -97,6 +98,7 @@
   return entries.filter(entry => saved.get(itemKey(scope.base_language,scope.language,scope.mode,entry))?.correct === false);
  }
  function render() {
+  masteryCache.clear();
   if(statusKey)$('account-status').textContent=t(statusKey,statusParams);
   if(noticeKey)notice(noticeKey);
   for(const id of passwordFields) displayPassword(id,$(id).type==='text');
@@ -110,7 +112,7 @@
   $('account-sync').hidden = !user;
   $('progress-open').disabled = !user;
   $('progress-content').replaceChildren();
-  if (!user) { $('progress-panel').hidden = true; return; }
+  if (!user) { $('progress-panel').hidden = true; window.dispatchEvent(new Event('trainer-progresschange')); return; }
   const baseLanguage = $('ui-language').value, targetLanguage = $('language').value;
   const rows = merged().filter(row => row.base_language === baseLanguage && row.language === targetLanguage);
   if (!rows.length) { const p = document.createElement('p');p.textContent=t('noPairAnswers',{base:languageName(baseLanguage),target:languageName(targetLanguage)});$('progress-content').append(p); }
@@ -181,17 +183,25 @@
  function setUser(next) {
   if((user?.id || null)===(next?.id || null)) {user=next;render();return;}
   clearPasswords(['account-password']);notice('');
-  revision++;user=next;remote=new Map();pending=user ? readQueue(user.id) : [];render();
+  revision++;guestAttempts.clear();user=next;remote=new Map();pending=user ? readQueue(user.id) : [];render();
   window.dispatchEvent(new Event('trainer-userchange'));
   if(user) {status('progressLoading');scheduleSync(true);} else status('guestStatus');
  }
  function record({base_language,language,mode,direction,entry,chosen,correct}) {
-  if(!user) return;
+  if(!user){masteryCache.clear();const key=itemKey(base_language,language,mode,entry);guestAttempts.set(JSON.stringify([key,direction]),{base_language,language,mode,direction,item_key:key,correct:!!correct});window.dispatchEvent(new Event("trainer-progresschange"));return;}
   const row={id:crypto.randomUUID(),user_id:user.id,base_language,language,mode,direction,item_key:itemKey(base_language,language,mode,entry),question:mode==='grammar'||mode==='dialogues'?entry.prompt:direction==='de'?entry.de:entry.target,expected:mode==='grammar'||mode==='dialogues'?entry.answer:direction==='de'?entry.target:entry.de,chosen,correct:!!correct,answered_at:new Date().toISOString()};
   pending.push(row);writeQueue();render();
   status(storageOK ? 'answerSaving' : 'answerOnline');scheduleSync();
  }
- window.TrainerStore={record,wrongEntries,isLoggedIn:()=>!!user,refresh:()=>scheduleSync(true)};
+ function mastery(scope,entries){
+  const key=JSON.stringify([scope.base_language,scope.language,scope.mode,scope.direction]);
+  if(!masteryCache.has(key))masteryCache.set(key,latest(scope,true));
+  const saved=masteryCache.get(key);
+  let seen=0,correct=0;
+  for(const entry of entries){const row=saved.get(itemKey(scope.base_language,scope.language,scope.mode,entry));if(row){seen++;if(row.correct)correct++;}}
+  return {seen,correct,total:entries.length};
+ }
+ window.TrainerStore={record,wrongEntries,mastery,isLoggedIn:()=>!!user,refresh:()=>scheduleSync(true)};
  $('progress-open').onclick=()=>{ $('progress-panel').hidden=!$('progress-panel').hidden;render();if(!$('progress-panel').hidden)scheduleSync(true); };
  $('account-sync').onclick=()=>scheduleSync(true);
  function message(error) {

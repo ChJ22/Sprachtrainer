@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sprachtrainer">
 <meta name="application-name" content="Sprachtrainer">
-<link rel="stylesheet" href="styles.css?v=20261229-auth-1">
+<link rel="stylesheet" href="styles.css?v=20261230-st005-1">
 </head>
 <body>
 <main>
@@ -111,6 +111,14 @@
 </div>
 <div id="menu" class="stack hidden">
 <button id="language-back" data-i18n="languagesBack">← Sprachauswahl</button>
+<div class="learner-tabs" role="group" aria-label="Lernbereich">
+<button id="path-tab" type="button" aria-pressed="true" data-i18n="pathTab">Mein Lernpfad</button>
+<button id="free-tab" type="button" aria-pressed="false" data-i18n="freeTab">Freies Training</button>
+</div>
+<div id="path-panel" aria-live="polite"></div>
+<div id="free-panel" class="hidden">
+<div class="free-heading"><h2 data-i18n="freeHeading">Freies Training</h2><p data-i18n="freeIntro">Wähle deine Übungsart.</p></div>
+<div class="free-grid">
 <button id="mode-words" class="mode">
 <span>
 <strong data-i18n="words">📚 Wörter</strong>
@@ -139,6 +147,7 @@
 </span>
 <span>→</span>
 </button>
+</div></div>
 <p id="mode-message" class="muted" role="status" aria-live="polite">
 </p>
 </div>
@@ -165,6 +174,7 @@
 <span id="stats" class="muted">
 </span>
 </div>
+<p id="path-round-label" class="muted" hidden></p>
 <p id="category" class="muted">
 </p>
 <div id="dialogue-history" class="stack" hidden aria-label="Conversation">
@@ -188,6 +198,7 @@
 <h2 data-i18n="reviewTitle">Rundenauswertung</h2>
 <p id="review-stats" aria-live="polite">
 </p>
+<p id="path-round-result" hidden></p>
 <ul id="review-list" class="stack">
 </ul>
 <div class="row">
@@ -203,13 +214,14 @@
 </script>
 <script src="languages.js?v=30261005-main-2">
 </script>
-<script src="interface.js?v=20261229-auth-1">
+<script src="interface.js?v=20261230-st005-1">
 </script>
 <script src="dialogues.js?v=30261005-main-2">
 </script>
-<script src="app.js?v=30261011-flags-1">
+<script src="app.js?v=20261230-st005-1">
 </script>
-<script src="account.js?v=20261229-auth-1">
+<script src="account.js?v=20261230-st005-1">
 </script>
+<script src="learning-path.js?v=20261230-st005-1"></script>
 </body>
 </html>
