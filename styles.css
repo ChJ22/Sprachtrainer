@@ -211,3 +211,25 @@ button.primary { background: var(--accent); color: white; border-color: var(--ac
 @media(min-width:701px){.path-hero{position:sticky;top:16px}}
 @media(max-width:700px){.path-layout{grid-template-columns:1fr;gap:19px}.path-hero{padding:18px}.path-levels{gap:4px}.path-level{min-height:50px}.path-level small{font-size:.56rem}.learner-tabs button{font-size:.86rem}.free-grid .mode{min-height:130px;padding:13px;gap:7px;align-items:flex-start}.free-grid .mode strong{font-size:.98rem}.free-grid .mode small{font-size:.76rem}.path-chapter{min-height:66px}.path-symbol{width:39px;height:39px}.path-copy strong{font-size:.88rem}}
 @media(max-width:370px){.free-grid{grid-template-columns:1fr}.free-grid .mode{min-height:90px;align-items:center}.path-level small{font-size:.52rem}.learner-tabs button{font-size:.76rem;padding:5px}}
+
+/* ST-006 — written speech setup guide */
+.app-build { color: var(--muted); font-size: .73rem; white-space: nowrap; }
+.speech-hint-link { grid-column: 1 / -1; justify-self: start; color: var(--accent); background: transparent; border-color: transparent; text-align: left; padding: 5px 0; font-size: .82rem; }
+#speech-hint { width: min(460px, calc(100% - 28px)); max-height: calc(100% - 28px); padding: 24px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink); background: var(--surface); box-shadow: 0 15px 64px #0e292c45; overflow-y: auto; overscroll-behavior: contain; }
+#speech-hint::backdrop { background: #102921a6; }
+#speech-hint:not([open]) { display: none; }
+#speech-hint h2 { font-size: 1.35rem; line-height: 1.25; margin: 0 0 10px; }
+#speech-hint p { font-size: .88rem; line-height: 1.5; margin: 0 0 12px; }
+.speech-hint-instructions { padding: 14px; background: var(--soft); border-radius: 13px; margin: 14px 0; }
+.speech-hint-instructions dt { font-weight: 700; font-size: .9rem; }
+.speech-hint-instructions dd { margin: 3px 0 12px; font-size: .86rem; line-height: 1.45; color: var(--muted); }
+.speech-hint-instructions dd:last-child { margin-bottom: 0; }
+#speech-hint-test { display: block; width: 100%; color: var(--accent); font-weight: 650; margin-bottom: 6px; }
+#speech-hint .speech-hint-help { font-size: .77rem; }
+#speech-hint-status { color: var(--accent); font-weight: 600; }
+#speech-hint-status:empty { display: none; }
+.speech-hint-preference { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-size: .83rem; cursor: pointer; }
+#speech-hint-hide { width: 20px; height: 20px; min-width: 20px; min-height: 20px; margin: 0; accent-color: var(--accent); }
+.speech-hint-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.speech-hint-actions button { min-height: 44px; overflow-wrap: anywhere; }
+@media (max-width: 480px) { #speech-hint { padding: 18px; max-height: calc(100% - 20px); } }

@@ -36,7 +36,7 @@ function goToMenu(){navigationVersion++;pathRound=null;$('path-round-label').hid
 $('setup-back').onclick=goToMenu;
 function shuffle(a){return [...a].sort(()=>Math.random()-.5)}
 function load(l){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=l.file;s.onload=resolve;s.onerror=reject;document.head.append(s)})}
-$('start').onclick=async()=>{startError=false;direction=$('direction').value;const version=navigationVersion;try{const data=mode==='grammar'?grammarPairData():await pairData(mode);if(version!==navigationVersion)return;const selected=$('category-filter').value;words=mode==='words'?data:data.filter(item=>selected==='all'||item.category===selected);if(words.length<4)throw Error('Insufficient exercise data');queue=exerciseQueue(words);score=answered=0;mistakes=new Map();reviewOnly=false;$('review').classList.add('hidden');$('setup').classList.add('hidden');$('game').classList.remove('hidden');show()}catch(e){if(version!==navigationVersion)return;startError=true;$('intro').textContent=t('startError')}};
+$('start').onclick=async()=>{const version=navigationVersion;if(!await window.TrainerSpeechHint.beforeExercise()||version!==navigationVersion||$('setup').classList.contains('hidden'))return;startError=false;direction=$('direction').value;try{const data=mode==='grammar'?grammarPairData():await pairData(mode);if(version!==navigationVersion)return;const selected=$('category-filter').value;words=mode==='words'?data:data.filter(item=>selected==='all'||item.category===selected);if(words.length<4)throw Error('Insufficient exercise data');queue=exerciseQueue(words);score=answered=0;mistakes=new Map();reviewOnly=false;$('review').classList.add('hidden');$('setup').classList.add('hidden');$('game').classList.remove('hidden');show()}catch(e){if(version!==navigationVersion)return;startError=true;$('intro').textContent=t('startError')}};
 
 $('back').onclick=goToMenu;
 function show(){for(const id of ['dialogue-history','dialogue-step','dialogue-instruction'])$(id).hidden=mode!=='dialogues';if(mode==='dialogues'){showDialogue();return}if(mode==='grammar'){showGrammar();return}audioButtons.hidden=false;if('speechSynthesis' in window)speechSynthesis.cancel();if(!queue.length){if(reviewOnly||pathRound){finishSession();return}queue=exerciseQueue(words)}current=queue.shift();locked=false;$('next').classList.add('hidden');feedbackError='';lastCorrect=null;$('feedback').textContent='';$('category').textContent=categoryName(current.category);$('question').textContent=direction==='de'?current.de:current.target;germanButton.hidden=direction!=='de';targetButton.hidden=direction==='de';targetButton.textContent=speechButtonLabel(lang);$('stats').textContent=t('stats',{score,answered});const key=direction==='de'?'target':'de';const distractors=shuffle([...new Map(words.filter(w=>w[key]!==current[key]).map(w=>[w[key],w])).values()]).slice(0,3);$('answers').replaceChildren();for(const w of shuffle([current,...distractors])){const b=document.createElement('button');b.textContent=w[key];b.onclick=()=>{if(locked)return;feedbackError='';locked=true;answered++;lastCorrect=w===current;window.TrainerStore?.record({base_language:uiLanguage,language:lang,mode,direction,entry:current,chosen:w[key],correct:w===current});if(w===current){score++;resolveMistake(current);b.classList.add('right');$('feedback').textContent=t('correct')}else{recordMistake(current,w[key]);b.classList.add('wrong');$('feedback').textContent=t('solution',{answer:current[key]});if(!pathRound)queue.splice(Math.min(3,queue.length),0,current);for(const x of $('answers').children)if(x.textContent===current[key])x.classList.add('right')}$('stats').textContent=t('stats',{score,answered});germanButton.hidden=false;targetButton.hidden=false;$('next').classList.remove('hidden')};$('answers').append(b)}}
@@ -98,12 +98,16 @@ function finishSession(){
  if(pathRound)$('path-round-result').textContent=t('pathRoundSummary',{correct:score,total:answered});
 }
 $('finish').onclick=finishSession;
-$('repeat-mistakes').onclick=()=>{
+$('repeat-mistakes').onclick=async()=>{
  if(!mistakes.size)return;
+ const version=navigationVersion;
+ if(!await window.TrainerSpeechHint.beforeExercise()||version!==navigationVersion||$('review').classList.contains('hidden'))return;
  reviewOnly=true;queue=shuffle([...mistakes.keys()]);
  $('review').classList.add('hidden');$('game').classList.remove('hidden');show();
 };
-$('new-round').onclick=()=>{
+$('new-round').onclick=async()=>{
+ const version=navigationVersion;
+ if(!await window.TrainerSpeechHint.beforeExercise()||version!==navigationVersion||$('review').classList.contains('hidden'))return;
  if('speechSynthesis' in window)speechSynthesis.cancel();
  mistakes=new Map();reviewOnly=false;queue=exerciseQueue(pathRound?pathRound.items:words);score=answered=0;
  $('review').classList.add('hidden');$('game').classList.remove('hidden');show();
@@ -152,11 +156,12 @@ $('saved-errors').onclick=async()=>{
   if(!window.TrainerStore?.isLoggedIn())return;
   const all=mode==='grammar'?grammarPairData():await pairData(mode);
   if(version!==navigationVersion||chosenDirection!==$('direction').value||!window.TrainerStore.isLoggedIn())return;
-  direction=chosenDirection;
   const selected=$('category-filter').value;
-  words=all.filter(item=>mode==='words'||selected==='all'||item.category===selected);
-  const saved=window.TrainerStore.wrongEntries({base_language:uiLanguage,language:lang,mode,direction},words);
+  const candidates=all.filter(item=>mode==='words'||selected==='all'||item.category===selected);
+  const saved=window.TrainerStore.wrongEntries({base_language:uiLanguage,language:lang,mode,direction:chosenDirection},candidates);
   if(!saved.length){$('saved-errors-status').textContent=t('noSavedErrors');return;}
+  if(!await window.TrainerSpeechHint.beforeExercise()||version!==navigationVersion||chosenDirection!==$('direction').value||$('setup').classList.contains('hidden')||!window.TrainerStore.isLoggedIn())return;
+  direction=chosenDirection;words=candidates;
   queue=shuffle(saved);score=answered=0;mistakes=new Map();reviewOnly=true;
   $('setup').classList.add('hidden');$('review').classList.add('hidden');$('game').classList.remove('hidden');show();
  }catch{if(version===navigationVersion)$('saved-errors-status').textContent=t('savedErrorsError');}
@@ -211,8 +216,10 @@ function showDialogue(){
  }
 }
 
-function startPathActivity(activity, title){
+async function startPathActivity(activity, title){
  if(!activity?.items?.length||!activity.bank?.length)return;
+ const version=navigationVersion;
+ if(!await window.TrainerSpeechHint.beforeExercise()||version!==navigationVersion||$('menu').classList.contains('hidden'))return;
  navigationVersion++;
  mode=activity.mode;direction='de';$('direction').value='de';
  words=activity.bank;pathRound={items:activity.items.slice(),title};

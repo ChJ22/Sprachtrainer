@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sprachtrainer">
 <meta name="application-name" content="Sprachtrainer">
-<link rel="stylesheet" href="styles.css?v=20261230-st005-1">
+<link rel="stylesheet" href="styles.css?v=20270101-st006-1">
 </head>
 <body>
 <main>
@@ -27,6 +27,7 @@
 </span>
 <h1 data-i18n="title">Sprachtrainer</h1>
 </div>
+<small class="app-build">01.01.2027</small>
 </header>
 <section class="utility-panel">
 <label class="row interface-settings">
@@ -93,6 +94,7 @@
 <p id="account-auth-notice" class="muted" role="status" aria-live="polite"></p>
 <p id="account-status" class="muted" role="status" aria-live="polite">
 </p>
+<button id="speech-hint-open" type="button" class="speech-hint-link" data-i18n="speechHintOpen">Hinweis zur Sprachausgabe</button>
 <button id="progress-open" data-i18n="progressOpen" type="button" disabled>Mein gespeicherter Lernstand</button>
 <div id="progress-panel" hidden>
 <h2 data-i18n="progressTitle">Mein Lernstand</h2>
@@ -210,6 +212,24 @@
 </section>
 </div>
 </main>
+<dialog id="speech-hint" aria-labelledby="speech-hint-title" aria-describedby="speech-hint-intro">
+ <h2 id="speech-hint-title" data-i18n="speechHintTitle">Hinweis zur Sprachausgabe</h2>
+ <p id="speech-hint-intro" data-i18n="speechHintIntro"></p>
+ <dl class="speech-hint-instructions">
+  <dt data-i18n="speechHintSilent"></dt><dd id="speech-hint-silent-text"></dd>
+  <dt data-i18n="speechHintVolume"></dt><dd id="speech-hint-volume-text"></dd>
+  <dt data-i18n="speechHintOutput"></dt><dd data-i18n="speechHintOutputText"></dd>
+ </dl>
+ <button id="speech-hint-test" type="button" data-i18n="speechHintTest">Sprachausgabe testen</button>
+ <p class="speech-hint-help" data-i18n="speechHintTestHelp"></p>
+ <p id="speech-hint-status" role="status" aria-live="polite"></p>
+ <label class="speech-hint-preference"><input id="speech-hint-hide" type="checkbox"><span data-i18n="speechHintHide"></span></label>
+ <p class="speech-hint-help" data-i18n="speechHintWithout"></p>
+ <div class="speech-hint-actions">
+  <button id="speech-hint-confirm" type="button" class="primary" autofocus>Verstanden – Übung starten</button>
+  <button id="speech-hint-cancel" type="button" data-i18n="speechHintCancel">Abbrechen</button>
+ </div>
+</dialog>
 <script src="config.js?v=30261005-main-2">
 </script>
 <script src="languages.js?v=30261005-main-2">
@@ -218,7 +238,8 @@
 </script>
 <script src="dialogues.js?v=30261005-main-2">
 </script>
-<script src="app.js?v=20261230-st005-1">
+<script src="speech-hint.js?v=20270101-st006-1"></script>
+<script src="app.js?v=20270101-st006-1">
 </script>
 <script src="account.js?v=20261230-st005-1">
 </script>
